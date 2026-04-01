@@ -34,6 +34,7 @@
 #include "../kitty/monotonic.h"
 #include "wl_text_input.h"
 #include "wayland-text-input-unstable-v3-client-protocol.h"
+#include "wayland-pointer-gestures-unstable-v1-client-protocol.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -277,6 +278,22 @@ static void
 pointer_handle_axis_relative_direction(void *data UNUSED, struct wl_pointer *pointer UNUSED, uint32_t axis UNUSED, uint32_t axis_relative_direction UNUSED) { }
 
 #undef info
+static void
+hold_gesture_begin(void *data UNUSED, struct zwp_pointer_gesture_hold_v1 *hold UNUSED,
+                   uint32_t serial UNUSED, uint32_t time UNUSED,
+                   struct wl_surface *surface UNUSED, uint32_t fingers UNUSED) {
+    glfw_cancel_momentum_scroll();
+}
+
+static void
+hold_gesture_end(void *data UNUSED, struct zwp_pointer_gesture_hold_v1 *hold UNUSED,
+                 uint32_t serial UNUSED, uint32_t time UNUSED, int32_t cancelled UNUSED) { }
+
+static const struct zwp_pointer_gesture_hold_v1_listener holdGestureListener = {
+    .begin = hold_gesture_begin,
+    .end   = hold_gesture_end,
+};
+
 static const struct wl_pointer_listener pointerListener = {
     .enter = pointerHandleEnter,
     .leave = pointerHandleLeave,
@@ -471,6 +488,12 @@ static void seatHandleCapabilities(void* data UNUSED,
     {
         _glfw.wl.pointer = wl_seat_get_pointer(seat);
         wl_pointer_add_listener(_glfw.wl.pointer, &pointerListener, NULL);
+        if (_glfw.wl.pointer_gestures && !_glfw.wl.pointer_gesture_hold) {
+            _glfw.wl.pointer_gesture_hold = zwp_pointer_gestures_v1_get_hold_gesture(
+                    _glfw.wl.pointer_gestures, _glfw.wl.pointer);
+            zwp_pointer_gesture_hold_v1_add_listener(
+                    _glfw.wl.pointer_gesture_hold, &holdGestureListener, NULL);
+        }
         if (_glfw.wl.wp_cursor_shape_manager_v1) {
             if (_glfw.wl.wp_cursor_shape_device_v1) wp_cursor_shape_device_v1_destroy(_glfw.wl.wp_cursor_shape_device_v1);
             _glfw.wl.wp_cursor_shape_device_v1 = NULL;
@@ -481,6 +504,10 @@ static void seatHandleCapabilities(void* data UNUSED,
     {
         if (_glfw.wl.wp_cursor_shape_device_v1) wp_cursor_shape_device_v1_destroy(_glfw.wl.wp_cursor_shape_device_v1);
         _glfw.wl.wp_cursor_shape_device_v1 = NULL;
+        if (_glfw.wl.pointer_gesture_hold) {
+            zwp_pointer_gesture_hold_v1_destroy(_glfw.wl.pointer_gesture_hold);
+            _glfw.wl.pointer_gesture_hold = NULL;
+        }
         wl_pointer_destroy(_glfw.wl.pointer);
         _glfw.wl.pointer = NULL;
         if (_glfw.wl.cursorAnimationTimer) toggleTimer(&_glfw.wl.eventLoopData, _glfw.wl.cursorAnimationTimer, 0);
@@ -672,6 +699,9 @@ static void registryHandleGlobal(void* data UNUSED,
     }
     else if (is(zwp_idle_inhibit_manager_v1)) {
         _glfw.wl.idle_inhibit_manager = wl_registry_bind(registry, name, &zwp_idle_inhibit_manager_v1_interface, 1);
+    }
+    else if (is(zwp_pointer_gestures_v1) && version >= 3) {
+        _glfw.wl.pointer_gestures = wl_registry_bind(registry, name, &zwp_pointer_gestures_v1_interface, 3);
     }
     else if (is(zwp_keyboard_shortcuts_inhibit_manager_v1)) {
         _glfw.wl.keyboard_shortcuts_inhibit_manager = wl_registry_bind(registry, name, &zwp_keyboard_shortcuts_inhibit_manager_v1_interface, 1);
@@ -946,6 +976,10 @@ void _glfwPlatformTerminate(void)
         zxdg_decoration_manager_v1_destroy(_glfw.wl.decorationManager);
     if (_glfw.wl.wmBase)
         xdg_wm_base_destroy(_glfw.wl.wmBase);
+    if (_glfw.wl.pointer_gesture_hold)
+        zwp_pointer_gesture_hold_v1_destroy(_glfw.wl.pointer_gesture_hold);
+    if (_glfw.wl.pointer_gestures)
+        zwp_pointer_gestures_v1_destroy(_glfw.wl.pointer_gestures);
     if (_glfw.wl.pointer)
         wl_pointer_destroy(_glfw.wl.pointer);
     if (_glfw.wl.keyboard)

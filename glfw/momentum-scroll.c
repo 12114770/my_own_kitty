@@ -202,7 +202,7 @@ glfw_handle_scroll_event_for_momentum(
     if (ev->unscaled.y > 0) s.scale = ev->y_offset / ev->unscaled.y;
     else if (ev->unscaled.x > 0) s.scale = ev->x_offset / ev->unscaled.x;
     if (s.window_id && s.window_id != w->id) cancel_existing_scroll(true);
-    if (s.state != PHYSICAL_EVENT_IN_PROGRESS) cancel_existing_scroll(false);
+    if (s.state != PHYSICAL_EVENT_IN_PROGRESS) cancel_existing_scroll(true);
     if (!is_synthetic_momentum_start_event) {
         // Check for change in direction
         double ldx, ldy; last_sample_delta(&ldx, &ldy);

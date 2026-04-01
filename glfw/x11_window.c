@@ -541,14 +541,15 @@ static void disableRawMouseMotion(_GLFWwindow* window UNUSED)
 static void enableSmoothScrolling(_GLFWwindow* window)
 {
     if (!_glfw.x11.xi.num_scroll_devices) return;
-    // Select XI_Motion events on the window
+    // Select XI_Motion and XI_TouchBegin events on the window
     XIEventMask em;
-    unsigned char mask[XIMaskLen(XI_Motion)] = { 0 };
+    unsigned char mask[XIMaskLen(XI_TouchBegin)] = { 0 };
 
     em.deviceid = XIAllDevices;
     em.mask_len = sizeof(mask);
     em.mask = mask;
     XISetMask(mask, XI_Motion);
+    XISetMask(mask, XI_TouchBegin);
 
     XISelectEvents(_glfw.x11.display, window->x11.handle, &em, 1);
 }
@@ -1949,6 +1950,19 @@ static void processEvent(XEvent *event)
                         _GLFWwindow* window = NULL;
                         if (XFindContext(_glfw.x11.display, de->event, _glfw.x11.context, (XPointer*)&window) == 0)
                             handle_xi_motion_event(window, de);
+                    }
+                }
+                // Handle XI_TouchBegin: fingers placed on touchpad — stop inertial scroll
+                else if (event->xcookie.evtype == XI_TouchBegin)
+                {
+                    XIDeviceEvent* de = (XIDeviceEvent*)event->xcookie.data;
+                    for (unsigned i = 0; i < _glfw.x11.xi.num_scroll_devices; i++) {
+                        if (_glfw.x11.xi.scroll_devices[i].is_finger_based &&
+                            (_glfw.x11.xi.scroll_devices[i].deviceid == de->deviceid ||
+                             _glfw.x11.xi.scroll_devices[i].sourceid == de->sourceid)) {
+                            glfw_cancel_momentum_scroll();
+                            break;
+                        }
                     }
                 }
                 // Handle XI_HierarchyChanged for device hotplug

@@ -222,6 +222,14 @@ typedef struct _GLFWwindowX11
         bool is_active;
         GLFWLayerShellConfig config;
     } layer_shell;
+
+    // Touch-to-scroll state
+    struct {
+        bool active;
+        double start_x, start_y;
+        double last_x, last_y;
+        double accum_dx, accum_dy;
+    } touch_scroll;
 } _GLFWwindowX11;
 
 typedef struct MimeAtom {
